@@ -1,0 +1,49 @@
+name: Generate diagnostic artifacts
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch to build diagnostics for
+        required: true
+        type: string
+      module:
+        description: Module passed to build.py -m
+        required: true
+        default: compliance
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  diagnostics:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out target branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Configure git identity
+        run: |
+          git config user.name "kefaswayne-ux"
+          git config user.email "kefaswayne-ux@users.noreply.github.com"
+
+      - name: Build module and diagnostics
+        run: |
+          python3 --version
+          python3 build.py -m "${{ inputs.module }}" || echo "build.py exited with $?"
+          ls -la diagnostic || true
+
+      - name: Commit and push any remaining diagnostic files
+        run: |
+          git add diagnostic
+          if git diff --cached --quiet; then
+            echo "No uncommitted diagnostic files."
+          else
+            git commit -m "chore: add diagnostic build artifacts"
+          fi
+          git push origin "HEAD:refs/heads/${{ inputs.ref }}"
